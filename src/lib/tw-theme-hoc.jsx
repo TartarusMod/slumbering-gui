@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import darkModeCSS from '!raw-loader!./tw-theme-dark.css';
 import AMOLEDModeCSS from '!raw-loader!./tw-theme-amoled.css';
 import CustomModeCSS from '!raw-loader!./tw-theme-custom.css';
@@ -12,7 +12,7 @@ export const getInitialDarkMode = () => {
     try {
         const item = localStorage.getItem(THEME_KEY);
         if (item !== null) {
-            return item === 'dark';
+            return item === 'dark' || item === 'AMOLED';
         }
     } catch (e) {
         // ignore
@@ -38,6 +38,13 @@ export const getInitialThemeMode = () => {
     }
 };
 
+const themeStylesheets = {
+    'light': '',
+    'dark': darkModeCSS,
+    'AMOLED': AMOLEDModeCSS,
+    'custom': CustomModeCSS,
+}
+
 const darkModeStylesheet = document.createElement('style');
 darkModeStylesheet.textContent = darkModeCSS;
 
@@ -48,8 +55,6 @@ const CustomModeStylesheet = document.createElement('style');
 CustomModeStylesheet.textContent = CustomModeCSS;
 
 const ThemeHOC = function (WrappedComponent) {
-    const [theme, setTheme] = useState(localStorage.getItem("tw:theme") || "light");
-    
     class ThemeComponent extends React.Component {
         constructor (props) {
             super(props);
@@ -82,23 +87,41 @@ const ThemeHOC = function (WrappedComponent) {
         }
         updateTheme () {
             const theme = this.state.theme;
-            document.body.setAttribute('theme', (theme === 'dark' || theme === 'AMOLED') ? 'dark' : 'light'); 
             // set the theme to dark for 'AMOLED' so everything doesn't get bright
-            if (theme === 'AMOLED' && !AMOLEDModeStylesheet.parentNode) {
-                // Append at the start of <body> we override scratch-gui styles in <head>
-                // but are overridden by addon styles at the end of <body>
-                document.body.insertBefore(AMOLEDModeStylesheet, document.body.firstChild);
-            } else if (theme === 'dark' && !darkModeStylesheet.parentNode) {
-                // Append at the start of <body> we override scratch-gui styles in <head>
-                // but are overridden by addon styles at the end of <body>
-                document.body.insertBefore(darkModeStylesheet, document.body.firstChild);
+            document.body.setAttribute('theme', (theme === 'dark' || theme === 'AMOLED') ? 'dark' : 'light');
+            document.body.setAttribute('extratheme', (theme === 'AMOLED' || theme === 'custom') ? theme : 'none');
+
+            let oldStylesheet = document.querySelector('style#tw-theme-hoc')
+            if (oldStylesheet && oldStylesheet.parentNode) {
+                oldStylesheet.parentNode.removeChild(oldStylesheet);
             }
-            if (!theme === 'AMOLED' && AMOLEDModeStylesheet.parentNode) {
-                AMOLEDModeStylesheet.parentNode.removeChild(AMOLEDModeStylesheet);
+
+            if (themeStylesheets[this.state.theme] === '') return;
+
+            let newStylesheet = document.createElement('style');
+            newStylesheet.id = 'tw-theme-hoc';
+            newStylesheet.textContent = themeStylesheets[this.state.theme];
+
+            // Append at the start of <body> we override scratch-gui styles in <head>
+            // but are overridden by addon styles at the end of <body>
+            if (!newStylesheet.parentNode) {
+                document.body.insertBefore(newStylesheet, document.body.firstChild);
             }
-            if (!theme === 'dark' && darkModeStylesheet.parentNode) {
-                darkModeStylesheet.parentNode.removeChild(darkModeStylesheet);
-            }
+
+            document.body.dispatchEvent(new CustomEvent("RecolorEvent", {
+                detail: {},
+                bubbles: false
+            }));
+
+            let descendants = Array.prototype.slice.call(
+                document.body.querySelectorAll("*")
+            );
+            descendants.forEach(function(descendant) {
+                descendant.dispatchEvent(new CustomEvent("RecolorEvent", {
+                    detail: {},
+                    bubbles: false
+                }));
+            });
         }
         handleQueryChange () {
             this.setState({
